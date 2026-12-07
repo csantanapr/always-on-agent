@@ -103,6 +103,9 @@ What is different on that path:
 Prerequisites, commands and the full list of differences are in
 [`demo/README.md`](demo/README.md#running-on-eks).
 
+Pre-built images are published to GHCR for each release tag. To install from a
+tag, and to cut one, see [`docs/RELEASES.md`](docs/RELEASES.md).
+
 ## For a harness company adopting this
 
 - **Copy `extensions/substrate/`** into your OpenClaw tree (or bundle via
