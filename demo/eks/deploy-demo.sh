@@ -202,7 +202,8 @@ if [ "$build_needed" = "true" ]; then
       echo "    creating ECR repository ${ECR_PREFIX}/$r"
       awsc ecr create-repository --repository-name "${ECR_PREFIX}/$r" \
         --image-scanning-configuration scanOnPush=true \
-        --tags Key=auto-delete,Value=no Key=project,Value=always-on-agent >/dev/null
+        --tags Key=auto-delete,Value=no Key=project,Value=always-on-agent \
+        "Key=agent-substrate-on-eks/deployment,Value=${CLUSTER_NAME}.${REGION}" >/dev/null
     fi
   done
   awsc ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
