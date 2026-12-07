@@ -21,7 +21,7 @@ Name the tag, then pin by digest. An actor snapshot needs a pinned image, so a
 tag by itself is not enough on a running cluster.
 
 ```
-TAG=v1.0.0
+TAG=v1.1.0
 for i in gateway actor dashboard; do
   docker buildx imagetools inspect ghcr.io/csantanapr/always-on-agent/openclaw-$i:$TAG \
     --format '{{.Manifest.Digest}}'
@@ -59,8 +59,8 @@ the images from the same tag.
 2. Tag the commit, with an annotated tag, and push the tag by itself:
 
    ```
-   git tag -a v1.0.1 <commit> -m v1.0.1
-   git push origin v1.0.1
+   git tag -a v1.2.0 <commit> -m v1.2.0
+   git push origin v1.2.0
    ```
 
 3. Wait for the `images` run on the tag to pass. Read the three digests from
