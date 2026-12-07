@@ -27,6 +27,11 @@
 # egress gateway put an actor JWT (audience llm-gateway) in the Authorization
 # header of every request to it.
 #
+# The images go to ECR repositories named <cluster>/openclaw-* in the cluster's
+# Region, the only ones the installer's atelet role can pull. The cluster name
+# and Region come from CLUSTER_NAME and REGION, or from the kube context when
+# it is an `aws eks update-kubeconfig` one; otherwise the script stops.
+#
 # Requirements: kubectl pointed at the EKS cluster (or KUBE_CONTEXT), aws, docker,
 # jq, openssl, sha256sum (or shasum), and a static kubectl-ate built from the v1.0.1 source at
 # build/bin/kubectl-ate (or KUBECTL_ATE_BIN). See demo/README.md, "Running on EKS".
@@ -38,11 +43,12 @@ EKS_DIR="$REPO_DIR/manifests/eks"
 
 # --- Config (override via env) ---
 PROFILE="${PROFILE:-}"                             # AWS CLI profile; empty = default chain
-REGION="${REGION:-us-west-2}"                      # ECR region
+REGION="${REGION:-}"                               # ECR region; empty = the cluster's (from its kube context)
 KUBE_CONTEXT="${KUBE_CONTEXT:-}"                   # kubeconfig context; empty = current
 IMAGE_TAG="${IMAGE_TAG:-}"                         # empty = eks-<commit>-<kubectl-ate hash>
 BUILD_IMAGES="${BUILD_IMAGES:-auto}"               # auto | true | false
-ECR_PREFIX="${ECR_PREFIX:-substrate-day}"          # ECR repository namespace
+CLUSTER_NAME="${CLUSTER_NAME:-}"                   # EKS cluster; empty = from the kube context
+ECR_PREFIX="${ECR_PREFIX:-}"                       # ECR repository namespace; empty = the cluster name
 KUBECTL_ATE_BIN="${KUBECTL_ATE_BIN:-$REPO_DIR/build/bin/kubectl-ate}" # static v1.0.1 kubectl-ate
 DEPLOY_DASHBOARD="${DEPLOY_DASHBOARD:-true}"
 WHATSAPP_PEER="${WHATSAPP_PEER:-}"                 # optional E.164 number; unset = no WhatsApp
@@ -79,6 +85,26 @@ k() { kubectl ${KCTX[@]+"${KCTX[@]}"} "$@"; }
 # which the install makes a bootstrap owner. It prints a warning saying so on
 # every call; that is expected.
 ate() { "$ATE_BIN" ${KCTX[@]+"${KCTX[@]}"} "$@"; }
+# The installer lets the atelet pull only from ECR repositories named
+# <cluster>/* in the cluster's Region, so the images go there by default. An EKS
+# kube context made by `aws eks update-kubeconfig` names its cluster by ARN,
+# arn:aws:eks:<region>:<account>:cluster/<name>, which gives both. Any other
+# context needs CLUSTER_NAME and REGION; there is no fallback, because a wrong
+# prefix or Region fails only later, as `DENIED ... ecr:BatchGetImage` on the
+# golden snapshot.
+if [ -z "$CLUSTER_NAME" ] || [ -z "$REGION" ]; then
+  need kubectl
+  ctx_cluster="$(kubectl config view --minify ${KUBE_CONTEXT:+--context "$KUBE_CONTEXT"} \
+    -o jsonpath='{.contexts[0].context.cluster}' 2>/dev/null || true)"
+  if [[ "$ctx_cluster" =~ ^arn:aws[a-z-]*:eks:([a-z0-9-]+):[0-9]+:cluster/([A-Za-z0-9_-]+)$ ]]; then
+    [ -n "$REGION" ] || REGION="${BASH_REMATCH[1]}"
+    [ -n "$CLUSTER_NAME" ] || CLUSTER_NAME="${BASH_REMATCH[2]}"
+  fi
+fi
+[ -n "$CLUSTER_NAME" ] || die "Cannot tell the EKS cluster name from the kube context ('${KUBE_CONTEXT:-current}'). Set CLUSTER_NAME=<cluster>."
+[ -n "$REGION" ] || die "Cannot tell the cluster's AWS Region from the kube context ('${KUBE_CONTEXT:-current}'). Set REGION=<region>."
+ECR_PREFIX="${ECR_PREFIX:-$CLUSTER_NAME}"
+echo "    cluster: $CLUSTER_NAME, region: $REGION, ECR prefix: $ECR_PREFIX"
 AWS_ARGS=(--region "$REGION")
 [ -z "$PROFILE" ] || AWS_ARGS+=(--profile "$PROFILE")
 awsc() { aws "${AWS_ARGS[@]}" "$@"; }
@@ -176,7 +202,8 @@ if [ "$build_needed" = "true" ]; then
       echo "    creating ECR repository ${ECR_PREFIX}/$r"
       awsc ecr create-repository --repository-name "${ECR_PREFIX}/$r" \
         --image-scanning-configuration scanOnPush=true \
-        --tags Key=auto-delete,Value=no Key=project,Value=always-on-agent >/dev/null
+        --tags Key=auto-delete,Value=no Key=project,Value=always-on-agent \
+        "Key=agent-substrate-on-eks/deployment,Value=${CLUSTER_NAME}.${REGION}" >/dev/null
     fi
   done
   awsc ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
