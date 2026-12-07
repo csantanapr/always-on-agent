@@ -518,8 +518,20 @@ function pingActor(name, atespace, timeoutMs) {
         ...tls,
       },
       (res) => {
-        res.resume();
-        resolve(res.statusCode || 0);
+        const code = res.statusCode || 0;
+        if (code !== 503) {
+          res.resume();
+          resolve(code);
+          return;
+        }
+        // Since v1.0.1 a resume that outlasts the request is a 503 whose body
+        // says "is still resuming, retry", where v1.0.0 sent an empty 504. Map
+        // it back to 504 so it is not counted as the pool refusing the actor.
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (d) => { if (body.length < 512) body += d; });
+        res.on("end", () => resolve(body.includes("still resuming") ? 504 : 503));
+        res.on("error", () => resolve(503));
       }
     );
     req.on("timeout", () => req.destroy(new Error("timeout")));

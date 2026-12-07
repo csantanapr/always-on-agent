@@ -20,7 +20,7 @@
 #   ghcr.io/<owner>/always-on-agent/openclaw-dashboard
 #
 # They are the images demo/eks/deploy-demo.sh builds, for linux/amd64, with
-# kubectl-ate built from Substrate v1.0.0 inside the Dockerfiles (the runner can
+# kubectl-ate built from Substrate v1.0.1 inside the Dockerfiles (the runner can
 # reach the Go module proxy, so no prebuilt binary is needed). Each is pushed as
 # a single image manifest (no provenance or SBOM index), as deploy-demo.sh's
 # plain `docker build` pushes it to ECR, and is tagged eks-<commit> and eks.
