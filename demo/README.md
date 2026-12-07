@@ -400,9 +400,21 @@ steps above do not apply; everything here comes from `../manifests/eks/` and
   the egress gateway pods in `ate-system`, so any NetworkPolicy in front of it
   has to admit those.
 - A default StorageClass for the gateway's 1 GiB PVC, or `STORAGE_CLASS=<name>`.
+  Block storage (EBS, the default class on an EKS Auto Mode install) and file
+  storage (EFS) both work: an init container hands `.openclaw` on the claim to
+  uid 1000 before the gateway starts, and repairs a claim an earlier start left
+  root-owned. An EBS volume lives in one Availability Zone, so if the gateway
+  Pod is rescheduled into another zone its claim stays `Pending`; use an EFS
+  class if the gateway must move between zones.
 - On your PATH: `kubectl`, `aws`, `docker`, `jq`. An AWS profile that can push to
-  ECR in the target account (`PROFILE`, default `default`; `REGION`, default
-  `us-west-2`). The account id comes from `aws sts get-caller-identity`.
+  ECR in the target account (`PROFILE`, default `default`). The account id comes
+  from `aws sts get-caller-identity`.
+- The cluster's name and Region. `deploy-demo.sh` reads them from the kube
+  context when it is one `aws eks update-kubeconfig` made (its cluster is the
+  ARN `arn:aws:eks:<region>:<account>:cluster/<name>`). For any other context,
+  set `CLUSTER_NAME` and `REGION`; the script stops with a message if it cannot
+  tell. The Region is the cluster's, not a default, because the installer lets
+  the atelet pull only from ECR repositories named `<cluster>/*` in that Region.
 - A static `kubectl-ate` built from the `v1.0.1` source. Both images copy
   it in instead of compiling it, for build hosts that cannot reach the Go module
   proxy:
@@ -421,7 +433,7 @@ demo/eks/verify-demo.sh
 ```
 
 `deploy-demo.sh` is idempotent. It creates the ECR repositories under
-`substrate-day/` when they are missing (tagged `auto-delete=no`), builds and
+`<cluster>/` (`ECR_PREFIX`, default the cluster name) when they are missing (tagged `auto-delete=no`), builds and
 pushes `openclaw-{gateway,actor,dashboard}`, pins them by digest, and applies
 the namespace (labeled `ate.dev/api-access=true`), the gateway-token Secret, the
 WorkerPool, the `openclaw-demo` atespace and its access policy, the
