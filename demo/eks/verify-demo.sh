@@ -92,7 +92,7 @@ ate suspend actor "$ACTOR_NAME" -a "$ATESPACE" --mode=sync >/dev/null || die "su
 state="$(ate get actor "$ACTOR_NAME" -a "$ATESPACE" -o json | jq -r '.status.state')"
 [ "$state" = "ACTOR_STATE_SUSPENDED" ] || die "$ACTOR_NAME is $state after suspend"
 pass "actor suspended (snapshot in object storage)"
-curl -sf -m 120 "http://127.0.0.1:${PROXY_PORT}/readyz" >/dev/null || die "actor did not resume on the next request"
+curl -sf -m 120 --retry 10 --retry-delay 2 "http://127.0.0.1:${PROXY_PORT}/readyz" >/dev/null || die "actor did not resume on the next request"
 pass "actor resumed on demand from its snapshot"
 kill "${PIDS[-1]}" 2>/dev/null || true
 
@@ -135,7 +135,15 @@ const sub = JSON.parse(readFileSync(process.env.OPENCLAW_CONFIG_DIR + '/openclaw
 const client = createKubectlAteClient({ binPath: sub.kubectlAtePath, endpoint: sub.ateapiAddress, tokenFile: sub.ateTokenFile });
 const prov = createActorProvisioner({ atespace: sub.atespace, ateapi: client, egressPolicy: sub.egressPolicy, logger: { info: (m) => console.log('    ' + m) } });
 await prov.ensure('oc-verify', sub.template);
-const r = await fetchActor({ name: 'oc-verify', atespace: sub.atespace }, '/readyz');
+// A first resume can outlast one request: the router then answers 503 'is still
+// resuming, retry', and a retry joins the same resume.
+let r;
+for (let i = 0; i < 10; i++) {
+  r = await fetchActor({ name: 'oc-verify', atespace: sub.atespace }, '/readyz');
+  if (r.status !== 503) break;
+  console.log('    oc-verify /readyz: 503', (await r.text()).trim());
+  await new Promise((ok) => setTimeout(ok, 2000));
+}
 console.log('    oc-verify /readyz:', r.status);
 if (r.status !== 200) process.exit(1);
 " || die "the gateway could not provision and wake oc-verify (check the atespace access policy)"
