@@ -382,6 +382,9 @@ Claude on Amazon Bedrock behind an in-cluster LLM gateway as the model. The GKE
 steps above do not apply; everything here comes from `../manifests/eks/` and
 `eks/deploy-demo.sh`.
 
+Pre-built images are published to GHCR for each release tag. To install from a
+tag, and to cut one, see [`docs/RELEASES.md`](../docs/RELEASES.md).
+
 ### Prerequisites
 
 - An EKS cluster with Substrate `v1.0.1` installed from the released
